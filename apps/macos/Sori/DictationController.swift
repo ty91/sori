@@ -25,6 +25,10 @@ final class DictationController {
     @ObservationIgnored private var dismissal: Task<Void, Never>?
     @ObservationIgnored private var pressedAt: ContinuousClock.Instant?
     @ObservationIgnored private var generation = 0
+    @ObservationIgnored private var submits = false
+    @ObservationIgnored private var isSubmitting = false {
+        didSet { updateDictationKeys() }
+    }
     @ObservationIgnored private lazy var overlay = OverlayPanel(controller: self)
 
     private static let holdThreshold = Duration.milliseconds(500)
@@ -37,7 +41,8 @@ final class DictationController {
         trigger.onRelease = { [weak self] in self?.shortcutReleased() }
         trigger.onRegret = { [weak self] in self?.shortcutRegretted() }
         KeyboardShortcuts.onKeyDown(for: .cancelDictation) { [weak self] in self?.cancel() }
-        KeyboardShortcuts.disable(.cancelDictation)
+        KeyboardShortcuts.onKeyDown(for: .submitDictation) { [weak self] in self?.enterPressed() }
+        KeyboardShortcuts.disable(.cancelDictation, .submitDictation)
     }
 
     func toggle() {
@@ -58,6 +63,7 @@ final class DictationController {
     func retry() {
         guard canRetry, let session else { return }
         canRetry = false
+        submits = false
         phase = .finishing
         Task { await session.start() }
     }
@@ -68,15 +74,15 @@ final class DictationController {
 
     private func shortcutPressed() {
         guard phase != .finishing else { return }
-        let wasActive = phase.isActive
-        toggle()
-        pressedAt = wasActive ? nil : .now
+        guard !phase.isActive else { return finishWithShortcut() }
+        begin()
+        pressedAt = .now
     }
 
     private func shortcutReleased() {
         guard let start = pressedAt else { return }
         pressedAt = nil
-        if ContinuousClock.now - start >= Self.holdThreshold { finish() }
+        if ContinuousClock.now - start >= Self.holdThreshold { finishWithShortcut() }
     }
 
     private func shortcutRegretted() {
@@ -90,6 +96,7 @@ final class DictationController {
         let current = generation
         tearDown()
         transcript = Transcript()
+        submits = false
         phase = .listening
         Task {
             guard await AVCaptureDevice.requestAccess(for: .audio) else {
@@ -139,6 +146,18 @@ final class DictationController {
         if shouldFinish { capture.stop() }
     }
 
+    private func finishWithShortcut() {
+        guard phase == .listening || phase == .reconnecting else { return }
+        submits = preferences.shortcutSubmits
+        finish()
+    }
+
+    private func enterPressed() {
+        guard phase.isActive else { return }
+        submits = !preferences.shortcutSubmits
+        finish()
+    }
+
     private func finish() {
         guard phase == .listening || phase == .reconnecting else { return }
         phase = .finishing
@@ -172,7 +191,10 @@ final class DictationController {
         }
         remember(result)
         phase = .idle
-        if await !TextInserter.paste(result) { phase = .failed(.pasteDenied) }
+        isSubmitting = submits
+        let isPasted = await TextInserter.paste(result, submits: submits)
+        isSubmitting = false
+        if !isPasted { phase = .failed(.pasteDenied) }
     }
 
     private func remember(_ text: String) {
@@ -196,13 +218,22 @@ final class DictationController {
         voice = .silence
     }
 
-    private func phaseDidChange() {
-        dismissal?.cancel()
+    private func updateDictationKeys() {
         if phase.isActive {
             KeyboardShortcuts.enable(.cancelDictation)
         } else {
             KeyboardShortcuts.disable(.cancelDictation)
         }
+        if phase.isActive, !isSubmitting {
+            KeyboardShortcuts.enable(.submitDictation)
+        } else {
+            KeyboardShortcuts.disable(.submitDictation)
+        }
+    }
+
+    private func phaseDidChange() {
+        dismissal?.cancel()
+        updateDictationKeys()
         switch phase {
         case .idle:
             overlay.hide()

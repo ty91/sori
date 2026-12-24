@@ -82,11 +82,14 @@ struct KeyTapTests {
         #expect(detector.release(Self.function, at: 1.1) == [])
     }
 
-    @Test func preferencesRememberKeyTap() throws {
+    @Test func preferencesRememberTriggerAndSubmission() throws {
         let name = "sori.tests.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: name))
         defer { defaults.removePersistentDomain(forName: name) }
         let preferences = Preferences(defaults: defaults)
+        #expect(!preferences.shortcutSubmits)
+        preferences.shortcutSubmits = true
+        #expect(preferences.shortcutSubmits)
         #expect(preferences.keyTap == nil)
         preferences.keyTap = KeyTap(keyCode: Self.command, count: 2)
         #expect(preferences.keyTap == KeyTap(keyCode: Self.command, count: 2))

@@ -13,6 +13,7 @@ struct SettingsView: View {
     @State private var terms: [String] = []
     @State private var microphoneID: String?
     @State private var microphones: [Microphone] = []
+    @State private var shortcutSubmits = false
     @State private var opensAtLogin = false
     @State private var canPaste = TextInserter.isAllowed
     @State private var errorMessage: String?
@@ -43,6 +44,7 @@ struct SettingsView: View {
         .onAppear(perform: load)
         .onChange(of: terms) { controller.preferences.terms = terms }
         .onChange(of: microphoneID) { controller.preferences.microphoneID = microphoneID }
+        .onChange(of: shortcutSubmits) { controller.preferences.shortcutSubmits = shortcutSubmits }
         .onChange(of: opensAtLogin) { updateLoginItem() }
         .task { await watchPermission() }
         .alert(errorMessage ?? "", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {}
@@ -76,6 +78,18 @@ struct SettingsView: View {
                 }
                 .labelsHidden()
                 .buttonStyle(.borderless)
+                .fixedSize()
+            }
+            .frame(height: 30)
+            HStack {
+                SettingsLabel("단축키로 끝내면", symbol: "return")
+                Spacer()
+                Picker("단축키로 끝내면", selection: $shortcutSubmits) {
+                    Text("입력만").tag(false)
+                    Text("엔터까지").tag(true)
+                }
+                .labelsHidden()
+                .pickerStyle(.segmented)
                 .fixedSize()
             }
             .frame(height: 30)
@@ -132,6 +146,7 @@ struct SettingsView: View {
         microphoneID = controller.preferences.microphoneID.flatMap { id in
             microphones.contains { $0.id == id } ? id : nil
         }
+        shortcutSubmits = controller.preferences.shortcutSubmits
         opensAtLogin = SMAppService.mainApp.status == .enabled
         hasArrived = true
         pluck.burst()

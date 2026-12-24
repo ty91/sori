@@ -4,6 +4,9 @@ import SoriCore
 
 @MainActor
 enum TextInserter {
+    private static let restoreDelay = Duration.milliseconds(500)
+    private static let blindDelay = Duration.milliseconds(300)
+    private static let arrivalLimit = Duration.milliseconds(700)
     private static let transientType = NSPasteboard.PasteboardType("org.nspasteboard.TransientType")
 
     static var isAllowed: Bool { AXIsProcessTrusted() }
@@ -14,20 +17,29 @@ enum TextInserter {
         pasteboard.setString(text, forType: .string)
     }
 
-    static func paste(_ text: String) async -> Bool {
-        guard isAllowed, let events = pasteEvents() else {
+    static func paste(_ text: String, submits: Bool) async -> Bool {
+        guard isAllowed, let events = keyPress(kVK_ANSI_V, flags: .maskCommand) else {
             copy(text)
             return false
         }
         let pasteboard = NSPasteboard.general
         let saved = snapshot(of: pasteboard)
-        let joined = TextJoin.separator(after: characterBeforeCursor()) + text
+        let application = NSWorkspace.shared.frontmostApplication?.processIdentifier
+        let caret = application.flatMap(Caret.init)
+        let joined = TextJoin.separator(after: caret?.preceding(1)?.last) + text
         pasteboard.clearContents()
         pasteboard.setString(joined, forType: .string)
         pasteboard.setData(Data(), forType: transientType)
         let change = pasteboard.changeCount
+        let restoreAt = ContinuousClock.now + restoreDelay
         events.forEach { $0.post(tap: .cghidEventTap) }
-        try? await Task.sleep(for: .milliseconds(500))
+        if submits, let application {
+            await waitForArrival(of: joined, in: application, from: caret)
+            if NSWorkspace.shared.frontmostApplication?.processIdentifier == application {
+                keyPress(kVK_Return, flags: [])?.forEach { $0.post(tap: .cghidEventTap) }
+            }
+        }
+        try? await Task.sleep(until: restoreAt)
         if pasteboard.changeCount == change {
             pasteboard.clearContents()
             pasteboard.writeObjects(saved)
@@ -35,39 +47,28 @@ enum TextInserter {
         return true
     }
 
-    private static func characterBeforeCursor() -> Character? {
-        guard let application = NSWorkspace.shared.frontmostApplication else { return nil }
-        let root = AXUIElementCreateApplication(application.processIdentifier)
-        AXUIElementSetMessagingTimeout(root, 0.2)
-        guard let focused = attribute(kAXFocusedUIElementAttribute, of: root) else { return nil }
-        let element = focused as! AXUIElement
-        AXUIElementSetMessagingTimeout(element, 0.2)
-        guard let selection = attribute(kAXSelectedTextRangeAttribute, of: element) else { return nil }
-        var range = CFRange()
-        guard AXValueGetValue(selection as! AXValue, .cfRange, &range), range.location > 0 else { return nil }
-        let length = min(range.location, 2)
-        var preceding = CFRange(location: range.location - length, length: length)
-        guard let parameter = AXValueCreate(.cfRange, &preceding) else { return nil }
-        var result: CFTypeRef?
-        let status = AXUIElementCopyParameterizedAttributeValue(
-            element,
-            kAXStringForRangeParameterizedAttribute as CFString,
-            parameter,
-            &result
-        )
-        return status == .success ? (result as? String)?.last : nil
+    private static func waitForArrival(of text: String, in application: pid_t, from start: Caret?) async {
+        guard let start else {
+            try? await Task.sleep(for: blindDelay)
+            return
+        }
+        let ending = String(text.suffix(6))
+        let deadline = ContinuousClock.now + arrivalLimit
+        while ContinuousClock.now < deadline {
+            try? await Task.sleep(for: .milliseconds(25))
+            if let caret = Caret(application: application),
+               caret.location > start.location,
+               caret.preceding(ending.utf16.count) == ending {
+                return
+            }
+        }
     }
 
-    private static func attribute(_ name: String, of element: AXUIElement) -> CFTypeRef? {
-        var value: CFTypeRef?
-        return AXUIElementCopyAttributeValue(element, name as CFString, &value) == .success ? value : nil
-    }
-
-    private static func pasteEvents() -> [CGEvent]? {
+    private static func keyPress(_ key: Int, flags: CGEventFlags) -> [CGEvent]? {
         let source = CGEventSource(stateID: .privateState)
         let events = [true, false].compactMap { isDown in
-            let event = CGEvent(keyboardEventSource: source, virtualKey: CGKeyCode(kVK_ANSI_V), keyDown: isDown)
-            event?.flags = .maskCommand
+            let event = CGEvent(keyboardEventSource: source, virtualKey: CGKeyCode(key), keyDown: isDown)
+            event?.flags = flags
             return event
         }
         return events.count == 2 ? events : nil
