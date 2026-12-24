@@ -1,5 +1,6 @@
 import AppKit
 import Carbon.HIToolbox
+import SoriCore
 
 @MainActor
 enum TextInserter {
@@ -20,8 +21,9 @@ enum TextInserter {
         }
         let pasteboard = NSPasteboard.general
         let saved = snapshot(of: pasteboard)
+        let joined = TextJoin.separator(after: characterBeforeCursor()) + text
         pasteboard.clearContents()
-        pasteboard.setString(text, forType: .string)
+        pasteboard.setString(joined, forType: .string)
         pasteboard.setData(Data(), forType: transientType)
         let change = pasteboard.changeCount
         events.forEach { $0.post(tap: .cghidEventTap) }
@@ -31,6 +33,34 @@ enum TextInserter {
             pasteboard.writeObjects(saved)
         }
         return true
+    }
+
+    private static func characterBeforeCursor() -> Character? {
+        guard let application = NSWorkspace.shared.frontmostApplication else { return nil }
+        let root = AXUIElementCreateApplication(application.processIdentifier)
+        AXUIElementSetMessagingTimeout(root, 0.2)
+        guard let focused = attribute(kAXFocusedUIElementAttribute, of: root) else { return nil }
+        let element = focused as! AXUIElement
+        AXUIElementSetMessagingTimeout(element, 0.2)
+        guard let selection = attribute(kAXSelectedTextRangeAttribute, of: element) else { return nil }
+        var range = CFRange()
+        guard AXValueGetValue(selection as! AXValue, .cfRange, &range), range.location > 0 else { return nil }
+        let length = min(range.location, 2)
+        var preceding = CFRange(location: range.location - length, length: length)
+        guard let parameter = AXValueCreate(.cfRange, &preceding) else { return nil }
+        var result: CFTypeRef?
+        let status = AXUIElementCopyParameterizedAttributeValue(
+            element,
+            kAXStringForRangeParameterizedAttribute as CFString,
+            parameter,
+            &result
+        )
+        return status == .success ? (result as? String)?.last : nil
+    }
+
+    private static func attribute(_ name: String, of element: AXUIElement) -> CFTypeRef? {
+        var value: CFTypeRef?
+        return AXUIElementCopyAttributeValue(element, name as CFString, &value) == .success ? value : nil
     }
 
     private static func pasteEvents() -> [CGEvent]? {
