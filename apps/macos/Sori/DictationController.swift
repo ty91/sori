@@ -16,6 +16,7 @@ final class DictationController {
 
     @ObservationIgnored private(set) var voice = Voice.silence
     @ObservationIgnored let preferences = Preferences()
+    @ObservationIgnored private(set) lazy var trigger = DictationTrigger(preferences: preferences)
     @ObservationIgnored let keyStore = APIKeyStore(service: "dev.taeyoung.sori")
 
     @ObservationIgnored private var capture: MicrophoneCapture?
@@ -32,8 +33,9 @@ final class DictationController {
         if let key = ProcessInfo.processInfo.environment["SORI_API_KEY"], !key.isEmpty {
             try? keyStore.save(key)
         }
-        KeyboardShortcuts.onKeyDown(for: .dictate) { [weak self] in self?.shortcutPressed() }
-        KeyboardShortcuts.onKeyUp(for: .dictate) { [weak self] in self?.shortcutReleased() }
+        trigger.onPress = { [weak self] in self?.shortcutPressed() }
+        trigger.onRelease = { [weak self] in self?.shortcutReleased() }
+        trigger.onRegret = { [weak self] in self?.shortcutRegretted() }
         KeyboardShortcuts.onKeyDown(for: .cancelDictation) { [weak self] in self?.cancel() }
         KeyboardShortcuts.disable(.cancelDictation)
     }
@@ -75,6 +77,12 @@ final class DictationController {
         guard let start = pressedAt else { return }
         pressedAt = nil
         if ContinuousClock.now - start >= Self.holdThreshold { finish() }
+    }
+
+    private func shortcutRegretted() {
+        guard pressedAt != nil else { return }
+        pressedAt = nil
+        cancel()
     }
 
     private func begin() {

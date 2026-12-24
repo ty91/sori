@@ -5,11 +5,17 @@ struct ShortcutRing: View {
     let controller: DictationController
     let pluck: RingPluck
 
-    @State private var recorder = ShortcutRecorder()
+    @State private var recorder: ShortcutRecorder
     @State private var isHovering = false
     @State private var isKeyHovering = false
 
     static let size: CGFloat = 316
+
+    init(controller: DictationController, pluck: RingPluck) {
+        self.controller = controller
+        self.pluck = pluck
+        _recorder = State(initialValue: ShortcutRecorder(trigger: controller.trigger))
+    }
 
     var body: some View {
         ZStack {
@@ -45,7 +51,7 @@ struct ShortcutRing: View {
                 if recorder.keys.isEmpty {
                     Keycap { Image(systemName: recorder.isRecording ? "ellipsis" : "plus") }
                 }
-                ForEach(recorder.keys, id: \.self) { key in
+                ForEach(Array(recorder.keys.enumerated()), id: \.offset) { _, key in
                     Keycap { Text(key) }
                         .transition(.scale(scale: 0.4).combined(with: .opacity))
                 }
