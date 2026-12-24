@@ -1,4 +1,5 @@
 import AppKit
+import SoriUI
 import SwiftUI
 
 @MainActor
@@ -9,8 +10,8 @@ final class PermissionGuide {
     private static let settingsURL = URL(
         string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"
     )!
-    private static let size = NSSize(width: 400, height: 76)
-    private static let gap: CGFloat = 10
+    private static let size = NSSize(width: 460, height: 150)
+    private static let gap: CGFloat = -26
     private static let launchTimeout = Duration.seconds(10)
 
     private var panel: NSPanel?
@@ -60,6 +61,7 @@ final class PermissionGuide {
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
         panel.isOpaque = false
         panel.backgroundColor = .clear
+        panel.hasShadow = false
         panel.hidesOnDeactivate = false
         panel.contentView = NSHostingView(rootView: PermissionGuideView())
         return panel
@@ -107,22 +109,21 @@ private extension CGRect {
 private struct PermissionGuideView: View {
     var body: some View {
         HStack(spacing: 14) {
-            Image(systemName: "arrow.up")
-                .font(.system(size: 18, weight: .semibold))
-                .foregroundStyle(.tint)
-                .phaseAnimator([0, -5]) { image, offset in
-                    image.offset(y: offset)
-                } animation: { _ in .easeInOut(duration: 0.6) }
             DraggableAppIcon()
-                .frame(width: 48, height: 48)
-            Text("Sori를 위 목록으로 드래그하세요")
-                .font(.system(size: 14, weight: .medium))
+                .frame(width: 52, height: 52)
+                .phaseAnimator([0, -4]) { icon, offset in
+                    icon.offset(y: offset)
+                } animation: { _ in .easeInOut(duration: 0.9) }
+            RevealText(finalText: "Sori를 위 목록으로 드래그하세요")
+                .font(.system(size: 15, weight: .medium))
+                .foregroundStyle(.white)
         }
+        .padding(.leading, 18)
+        .padding(.trailing, 28)
+        .frame(height: 78)
+        .background { SmokedGlass(cornerRadius: 39, lightCenter: CGPoint(x: 44, y: 39)) }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(.regularMaterial, in: .rect(cornerRadius: 18))
-        .overlay {
-            RoundedRectangle(cornerRadius: 18).strokeBorder(.separator)
-        }
+        .environment(\.colorScheme, .dark)
     }
 }
 

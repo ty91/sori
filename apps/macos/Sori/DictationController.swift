@@ -2,6 +2,7 @@ import AVFoundation
 import KeyboardShortcuts
 import Observation
 import SoriCore
+import SoriUI
 
 @MainActor
 @Observable
@@ -10,10 +11,10 @@ final class DictationController {
         didSet { phaseDidChange() }
     }
     private(set) var transcript = Transcript()
-    private(set) var level = 0.0
     private(set) var lastTranscript = ""
     private(set) var canRetry = false
 
+    @ObservationIgnored private(set) var voice = Voice.silence
     @ObservationIgnored let preferences = Preferences()
     @ObservationIgnored let keyStore = APIKeyStore(service: "dev.taeyoung.sori")
 
@@ -110,11 +111,12 @@ final class DictationController {
         let shouldFinish = phase == .finishing
         tasks = [
             Task {
+                let analyzer = VoiceAnalyzer()
                 for await chunk in capture.audio {
-                    level = AudioLevel.normalized(chunk)
+                    voice = analyzer.analyze(chunk)
                     await session.append(chunk)
                 }
-                level = 0
+                voice = .silence
                 await session.finish()
             },
             Task {
@@ -183,7 +185,7 @@ final class DictationController {
         if let session { Task { await session.cancel() } }
         session = nil
         canRetry = false
-        level = 0
+        voice = .silence
     }
 
     private func phaseDidChange() {

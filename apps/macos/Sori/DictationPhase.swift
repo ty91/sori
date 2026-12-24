@@ -1,4 +1,5 @@
 import SoriCore
+import SoriUI
 
 enum DictationPhase: Equatable {
     case idle
@@ -11,6 +12,15 @@ enum DictationPhase: Equatable {
         switch self {
         case .listening, .reconnecting, .finishing: true
         case .idle, .failed: false
+        }
+    }
+
+    var mood: OrbMood {
+        switch self {
+        case .listening: .listening
+        case .reconnecting: .waiting
+        case .idle, .finishing: .converging
+        case .failed: .troubled
         }
     }
 

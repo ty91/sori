@@ -5,6 +5,7 @@ Soniox 실시간 음성 인식으로 어느 앱에서나 받아쓰는 도구입�
 ## 구조
 
 - `packages/SoriCore`: Soniox 연결, 재연결, 글자 조립, 설정, API 키 저장. macOS와 iOS가 함께 씁니다.
+- `packages/SoriUI`: 목소리에 반응하는 빛 구슬, 글자 등장 효과, 유리 배경. macOS와 iOS가 함께 씁니다.
 - `apps/macos`: 메뉴 막대 앱. 단축키, 마이크 녹음, 실시간 창, 붙여넣기를 맡습니다.
 
 마이크 녹음과 글자 입력은 플랫폼마다 다르므로 각 앱에 둡니다. 앱은 `DictationSession`에 16kHz 모노 16비트 PCM을 넘기고 이벤트를 받습니다.
@@ -32,6 +33,7 @@ Sori를 실행한 상태에서 다시 열면 설정 창이 뜹니다. API 키는
 
 ```sh
 swift test --package-path packages/SoriCore
+swift test --package-path packages/SoriUI
 ```
 
 `SONIOX_API_KEY`와 16kHz 모노 16비트 PCM 파일 경로인 `SORI_LIVE_PCM`을 지정하면 실제 Soniox 서버를 쓰는 테스트도 실행합니다.

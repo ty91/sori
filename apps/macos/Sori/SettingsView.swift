@@ -1,6 +1,7 @@
 import KeyboardShortcuts
 import ServiceManagement
 import SoriCore
+import SoriUI
 import SwiftUI
 
 struct SettingsView: View {
@@ -16,6 +17,23 @@ struct SettingsView: View {
     @State private var errorMessage: String?
 
     var body: some View {
+        VStack(spacing: -12) {
+            OrbView(mood: controller.phase.isActive ? .listening : .resting) { controller.voice }
+                .frame(width: 176, height: 176)
+                .padding(.top, -8)
+            form
+        }
+        .frame(width: 460)
+        .fixedSize(horizontal: false, vertical: true)
+        .onAppear(perform: load)
+        .onChange(of: terms) { controller.preferences.terms = Preferences.parseTerms(terms) }
+        .onChange(of: microphoneID) { controller.preferences.microphoneID = microphoneID }
+        .onChange(of: opensAtLogin) { updateLoginItem() }
+        .task { await watchPermission() }
+        .alert(errorMessage ?? "", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {}
+    }
+
+    private var form: some View {
         Form {
             Section {
                 HStack {
@@ -43,19 +61,14 @@ struct SettingsView: View {
             Section("용어") {
                 TextEditor(text: $terms)
                     .font(.body)
-                    .frame(height: 120)
+                    .scrollContentBackground(.hidden)
+                    .frame(height: 96)
                     .accessibilityLabel("용어")
             }
         }
         .formStyle(.grouped)
-        .frame(width: 460)
-        .fixedSize(horizontal: false, vertical: true)
-        .onAppear(perform: load)
-        .onChange(of: terms) { controller.preferences.terms = Preferences.parseTerms(terms) }
-        .onChange(of: microphoneID) { controller.preferences.microphoneID = microphoneID }
-        .onChange(of: opensAtLogin) { updateLoginItem() }
-        .task { await watchPermission() }
-        .alert(errorMessage ?? "", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {}
+        .scrollContentBackground(.hidden)
+        .scrollDisabled(true)
     }
 
     private func load() {
