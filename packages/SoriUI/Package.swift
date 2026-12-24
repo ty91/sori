@@ -9,7 +9,7 @@ let package = Package(
         .library(name: "SoriUI", targets: ["SoriUI"]),
     ],
     targets: [
-        .target(name: "SoriUI", resources: [.process("Orb.metal")]),
+        .target(name: "SoriUI", resources: [.process("Ring.metal")]),
         .testTarget(name: "SoriUITests", dependencies: ["SoriUI"]),
     ]
 )

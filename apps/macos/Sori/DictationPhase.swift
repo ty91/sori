@@ -15,20 +15,12 @@ enum DictationPhase: Equatable {
         }
     }
 
-    var mood: OrbMood {
+    var mood: RingMood {
         switch self {
         case .listening: .listening
         case .reconnecting: .waiting
         case .idle, .finishing: .converging
         case .failed: .troubled
-        }
-    }
-
-    var symbolName: String {
-        switch self {
-        case .idle: "waveform"
-        case .listening, .reconnecting, .finishing: "waveform.circle.fill"
-        case .failed: "exclamationmark.circle"
         }
     }
 }

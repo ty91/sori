@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 import Testing
 @testable import SoriUI
@@ -53,13 +54,53 @@ struct VoiceTests {
         #expect(VoiceAnalyzer().analyze(Data()) == .silence)
     }
 
-    @Test func orbRisesFastAndFallsSlowly() {
-        var motion = OrbMotion()
+    @Test func ringSpringsUpAndSettles() {
+        var motion = RingMotion()
         let loud = Voice(level: 1, low: 1, mid: 1, high: 1)
         _ = motion.advance(to: 0, voice: loud, mood: .listening, isCalm: false)
         let risen = motion.advance(to: 0.1, voice: loud, mood: .listening, isCalm: false).voice.level
-        let fallen = motion.advance(to: 0.2, voice: .silence, mood: .listening, isCalm: false).voice.level
-        #expect(risen > 0.8)
-        #expect(fallen > 0.5 && fallen < risen)
+        #expect(risen > 0.6)
+        for step in 2...20 {
+            _ = motion.advance(to: Double(step) / 10, voice: .silence, mood: .listening, isCalm: false)
+        }
+        #expect(motion.frame.voice.level < 0.01)
+        #expect(abs(motion.frame.voice.low) < 0.01)
+    }
+
+    @Test func calmRingNeverOvershoots() {
+        var motion = RingMotion()
+        let loud = Voice(level: 1, low: 1, mid: 1, high: 1)
+        for step in 0...60 {
+            let frame = motion.advance(to: Double(step) / 60, voice: loud, mood: .listening, isCalm: true)
+            #expect(frame.voice.level <= 1.001)
+            #expect(frame.voice.high == 0)
+        }
+    }
+}
+
+@MainActor
+struct RingPluckTests {
+    @Test func strumsWithMovementOnly() {
+        let pluck = RingPluck()
+        pluck.strum(at: CGPoint(x: 0, y: 0))
+        #expect(pluck.voice.level == 0)
+        pluck.strum(at: CGPoint(x: 80, y: 0))
+        #expect(pluck.voice.level > 0.2)
+    }
+
+    @Test func forgetsPositionAfterRelease() {
+        let pluck = RingPluck()
+        pluck.strum(at: CGPoint(x: 0, y: 0))
+        pluck.release()
+        pluck.strum(at: CGPoint(x: 300, y: 0))
+        #expect(pluck.voice.level == 0)
+    }
+}
+
+struct RingMarkTests {
+    @Test(arguments: [RingMark.Strand.leading, .trailing])
+    func staysInsideItsFrame(strand: RingMark.Strand) {
+        let rect = CGRect(x: 0, y: 0, width: 18, height: 18)
+        #expect(rect.insetBy(dx: -0.01, dy: -0.01).contains(RingMark(strand, swell: 0.18).path(in: rect).boundingRect))
     }
 }

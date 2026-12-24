@@ -107,6 +107,8 @@ private extension CGRect {
 }
 
 private struct PermissionGuideView: View {
+    @Environment(\.colorScheme) private var colorScheme
+
     var body: some View {
         HStack(spacing: 14) {
             DraggableAppIcon()
@@ -116,14 +118,13 @@ private struct PermissionGuideView: View {
                 } animation: { _ in .easeInOut(duration: 0.9) }
             RevealText(finalText: "Sori를 위 목록으로 드래그하세요")
                 .font(.system(size: 15, weight: .medium))
-                .foregroundStyle(.white)
+                .foregroundStyle(Color.soriInk(colorScheme))
         }
         .padding(.leading, 18)
         .padding(.trailing, 28)
         .frame(height: 78)
-        .background { SmokedGlass(cornerRadius: 39, lightCenter: CGPoint(x: 44, y: 39)) }
+        .background { AiryGlass(cornerRadius: 39, lightCenter: CGPoint(x: 44, y: 39)) }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .environment(\.colorScheme, .dark)
     }
 }
 

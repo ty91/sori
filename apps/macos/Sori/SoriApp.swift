@@ -8,7 +8,8 @@ struct SoriApp: App {
         MenuBarExtra {
             MenuContent(controller: delegate.controller, showSettings: delegate.showSettings)
         } label: {
-            Image(systemName: delegate.controller.phase.symbolName)
+            Image(nsImage: MenuBarIcon.image(for: delegate.controller.phase))
+                .accessibilityLabel("Sori")
         }
     }
 }
