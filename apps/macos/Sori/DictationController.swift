@@ -1,0 +1,210 @@
+import AVFoundation
+import KeyboardShortcuts
+import Observation
+import SoriCore
+
+@MainActor
+@Observable
+final class DictationController {
+    private(set) var phase = DictationPhase.idle {
+        didSet { phaseDidChange() }
+    }
+    private(set) var transcript = Transcript()
+    private(set) var level = 0.0
+    private(set) var lastTranscript = ""
+    private(set) var canRetry = false
+
+    @ObservationIgnored let preferences = Preferences()
+    @ObservationIgnored let keyStore = APIKeyStore(service: "dev.taeyoung.sori")
+
+    @ObservationIgnored private var capture: MicrophoneCapture?
+    @ObservationIgnored private var session: DictationSession?
+    @ObservationIgnored private var tasks: [Task<Void, Never>] = []
+    @ObservationIgnored private var dismissal: Task<Void, Never>?
+    @ObservationIgnored private var pressedAt: ContinuousClock.Instant?
+    @ObservationIgnored private var generation = 0
+    @ObservationIgnored private lazy var overlay = OverlayPanel(controller: self)
+
+    private static let holdThreshold = Duration.milliseconds(500)
+
+    init() {
+        if let key = ProcessInfo.processInfo.environment["SORI_API_KEY"], !key.isEmpty {
+            try? keyStore.save(key)
+        }
+        KeyboardShortcuts.onKeyDown(for: .dictate) { [weak self] in self?.shortcutPressed() }
+        KeyboardShortcuts.onKeyUp(for: .dictate) { [weak self] in self?.shortcutReleased() }
+        KeyboardShortcuts.onKeyDown(for: .cancelDictation) { [weak self] in self?.cancel() }
+        KeyboardShortcuts.disable(.cancelDictation)
+    }
+
+    func toggle() {
+        switch phase {
+        case .idle, .failed: begin()
+        case .listening, .reconnecting: finish()
+        case .finishing: break
+        }
+    }
+
+    func cancel() {
+        generation += 1
+        remember(transcript.text)
+        tearDown()
+        phase = .idle
+    }
+
+    func retry() {
+        guard canRetry, let session else { return }
+        canRetry = false
+        phase = .finishing
+        Task { await session.start() }
+    }
+
+    func copyLastTranscript() {
+        TextInserter.copy(lastTranscript)
+    }
+
+    private func shortcutPressed() {
+        guard phase != .finishing else { return }
+        let wasActive = phase.isActive
+        toggle()
+        pressedAt = wasActive ? nil : .now
+    }
+
+    private func shortcutReleased() {
+        guard let start = pressedAt else { return }
+        pressedAt = nil
+        if ContinuousClock.now - start >= Self.holdThreshold { finish() }
+    }
+
+    private func begin() {
+        generation += 1
+        let current = generation
+        tearDown()
+        transcript = Transcript()
+        phase = .listening
+        Task {
+            guard await AVCaptureDevice.requestAccess(for: .audio) else {
+                return fail(.microphoneDenied, generation: current)
+            }
+            guard current == generation else { return }
+            do {
+                guard let key = try keyStore.load(), !key.isEmpty else {
+                    return fail(.missingKey, generation: current)
+                }
+                try startSession(key: key, generation: current)
+            } catch is APIKeyStore.KeychainError {
+                fail(.missingKey, generation: current)
+            } catch {
+                fail(.microphoneUnavailable, generation: current)
+            }
+        }
+    }
+
+    private func startSession(key: String, generation current: Int) throws {
+        let capture = try MicrophoneCapture(microphoneID: preferences.microphoneID)
+        let session = DictationSession(configuration: SonioxConfiguration(terms: preferences.terms)) {
+            SonioxSocket(apiKey: key)
+        }
+        self.capture = capture
+        self.session = session
+        let shouldFinish = phase == .finishing
+        tasks = [
+            Task {
+                for await chunk in capture.audio {
+                    level = AudioLevel.normalized(chunk)
+                    await session.append(chunk)
+                }
+                level = 0
+                await session.finish()
+            },
+            Task {
+                await session.start()
+                for await event in session.events {
+                    guard current == generation else { return }
+                    await handle(event)
+                }
+            },
+        ]
+        capture.start()
+        if shouldFinish { capture.stop() }
+    }
+
+    private func finish() {
+        guard phase == .listening || phase == .reconnecting else { return }
+        phase = .finishing
+        capture?.stop()
+    }
+
+    private func handle(_ event: DictationSession.Event) async {
+        switch event {
+        case .transcript(let value):
+            transcript = value
+            if phase == .reconnecting { phase = .listening }
+        case .reconnecting:
+            if phase == .listening { phase = .reconnecting }
+        case .finished(let text):
+            session = nil
+            capture = nil
+            await deliver(text)
+        case .failed(let error, let partial):
+            remember(partial)
+            capture?.stop()
+            canRetry = true
+            phase = .failed(.service(error))
+        }
+    }
+
+    private func deliver(_ text: String) async {
+        let result = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !result.isEmpty else {
+            phase = .idle
+            return
+        }
+        remember(result)
+        phase = .idle
+        if await !TextInserter.paste(result) { phase = .failed(.pasteDenied) }
+    }
+
+    private func remember(_ text: String) {
+        let result = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !result.isEmpty { lastTranscript = result }
+    }
+
+    private func fail(_ failure: DictationFailure, generation current: Int) {
+        guard current == generation else { return }
+        phase = .failed(failure)
+    }
+
+    private func tearDown() {
+        tasks.forEach { $0.cancel() }
+        tasks = []
+        capture?.stop()
+        capture = nil
+        if let session { Task { await session.cancel() } }
+        session = nil
+        canRetry = false
+        level = 0
+    }
+
+    private func phaseDidChange() {
+        dismissal?.cancel()
+        if phase.isActive {
+            KeyboardShortcuts.enable(.cancelDictation)
+        } else {
+            KeyboardShortcuts.disable(.cancelDictation)
+        }
+        switch phase {
+        case .idle:
+            overlay.hide()
+        case .listening, .reconnecting, .finishing:
+            overlay.show()
+        case .failed:
+            overlay.show()
+            dismissal = Task {
+                try? await Task.sleep(for: .seconds(4))
+                guard !Task.isCancelled else { return }
+                overlay.hide()
+            }
+        }
+    }
+}
