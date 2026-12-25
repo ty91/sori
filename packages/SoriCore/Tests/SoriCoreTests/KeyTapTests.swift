@@ -91,9 +91,11 @@ struct KeyTapTests {
         preferences.shortcutSubmits = true
         #expect(preferences.shortcutSubmits)
         #expect(preferences.keyTap == nil)
-        preferences.keyTap = KeyTap(keyCode: Self.command, count: 2)
+        #expect(!preferences.hasChosenKeyTap)
+        preferences.keyTap = .doubleCommand
         #expect(preferences.keyTap == KeyTap(keyCode: Self.command, count: 2))
         preferences.keyTap = nil
         #expect(preferences.keyTap == nil)
+        #expect(preferences.hasChosenKeyTap)
     }
 }

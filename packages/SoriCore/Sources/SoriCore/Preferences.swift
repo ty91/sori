@@ -24,7 +24,11 @@ public struct Preferences: @unchecked Sendable {
 
     public var keyTap: KeyTap? {
         get { defaults.data(forKey: "keyTap").flatMap { try? JSONDecoder().decode(KeyTap.self, from: $0) } }
-        nonmutating set { defaults.set(newValue.flatMap { try? JSONEncoder().encode($0) }, forKey: "keyTap") }
+        nonmutating set { defaults.set(newValue.flatMap { try? JSONEncoder().encode($0) } ?? Data(), forKey: "keyTap") }
+    }
+
+    public var hasChosenKeyTap: Bool {
+        defaults.object(forKey: "keyTap") != nil
     }
 
     public static func parseTerms(_ text: String) -> [String] {

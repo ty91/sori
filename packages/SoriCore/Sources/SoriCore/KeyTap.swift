@@ -1,6 +1,8 @@
 import Foundation
 
 public struct KeyTap: Codable, Equatable, Sendable {
+    public static let doubleCommand = KeyTap(keyCode: 55, count: 2)
+
     public let keyCode: UInt16
     public let count: Int
 

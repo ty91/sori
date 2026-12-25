@@ -21,6 +21,9 @@ final class DictationTrigger {
             case .cancelled: self?.onRegret?()
             }
         }
+        if !preferences.hasChosenKeyTap, KeyboardShortcuts.getShortcut(for: .dictate) == nil {
+            preferences.keyTap = .doubleCommand
+        }
         monitor.tap = preferences.keyTap
     }
 
