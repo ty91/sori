@@ -45,7 +45,7 @@ git tag v0.2.0
 git push origin v0.2.0
 ```
 
-GitHub Actions가 테스트, 서명, 공증을 거쳐 DMG와 Sparkle 업데이트 목록을 GitHub Releases에 올립니다. 필요한 비밀 값은 GitHub의 `release` 환경에 있고, 원본은 1Password `agents` 볼트의 `sori-developer-id-application`, `sori-notarization`, `sori-sparkle-signing-key`에 있습니다.
+GitHub Actions가 Mac mini의 셀프 호스티드 러너 `mini-sori`에서 테스트, 서명, 공증을 거쳐 DMG와 Sparkle 업데이트 목록을 GitHub Releases에 올립니다. 필요한 비밀 값은 GitHub의 `release` 환경에 있고, 원본은 1Password `agents` 볼트의 `sori-developer-id-application`, `sori-notarization`, `sori-sparkle-signing-key`에 있습니다.
 
 ## 테스트
 

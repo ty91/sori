@@ -12,24 +12,8 @@ permissions:
   contents: read
 
 jobs:
-  test:
-    runs-on: xcode-27
-    timeout-minutes: 20
-    strategy:
-      matrix:
-        package: [SoriCore, SoriUI]
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-      - run: sudo xcode-select -s /Applications/Xcode_27.3.app
-      - if: matrix.package == 'SoriUI'
-        run: xcodebuild -downloadComponent MetalToolchain
-      - run: swift test --package-path "packages/${{ matrix.package }}"
-
   release:
-    needs: test
-    runs-on: xcode-27
+    runs-on: [self-hosted, sori-release]
     timeout-minutes: 60
     environment: release
     permissions:
@@ -38,12 +22,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - run: sudo xcode-select -s /Applications/Xcode_27.3.app
-      - run: xcodebuild -downloadComponent MetalToolchain
       - name: Check version
         run: |
           version="$(sed -n 's/^MARKETING_VERSION = //p' apps/macos/Config.xcconfig)"
           test "$GITHUB_REF_NAME" = "v$version"
+      - run: swift test --package-path packages/SoriCore
+      - run: swift test --package-path packages/SoriUI
       - name: Import certificate
         env:
           CERTIFICATE: ${{ secrets.DEVELOPER_ID_CERTIFICATE }}
@@ -79,4 +63,4 @@ jobs:
         if: always()
         run: |
           security delete-keychain "$RUNNER_TEMP/release.keychain-db" || true
-          rm -f "$RUNNER_TEMP/notary.p8"
+          rm -f "$RUNNER_TEMP/notary.p8" "$RUNNER_TEMP/certificate.p12"
