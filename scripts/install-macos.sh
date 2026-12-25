@@ -4,13 +4,16 @@ set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 products="$root/build/macos/Build/Products/Release"
 destination="/Applications/Sori.app"
+team="$(sed -n 's/^DEVELOPMENT_TEAM = //p' "$root/apps/macos/Config.xcconfig")"
 
 xcodebuild -quiet \
   -project "$root/apps/macos/Sori.xcodeproj" \
   -scheme Sori \
   -configuration Release \
   -derivedDataPath "$root/build/macos" \
-  -allowProvisioningUpdates \
+  CODE_SIGN_STYLE=Manual \
+  CODE_SIGN_IDENTITY="Developer ID Application" \
+  DEVELOPMENT_TEAM="$team" \
   build
 
 if pkill -x Sori; then

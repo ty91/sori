@@ -14,7 +14,11 @@ Soniox 실시간 음성 인식으로 어느 앱에서나 받아쓰는 도구입�
 
 ## 설치
 
-Xcode에 Apple 개발자 계정으로 로그인한 상태에서 실행합니다.
+[최신 릴리스](https://github.com/ty91/sori/releases/latest)에서 DMG를 내려받아 Sori를 응용 프로그램 폴더로 옮깁니다. macOS 26 이상이 필요합니다.
+
+새 버전은 하루에 한 번 확인해 자동으로 내려받습니다. 준비되면 메뉴에 "새 버전으로 재시작"이 나타나고, 누르지 않아도 Sori를 종료할 때 설치됩니다.
+
+소스에서 바로 설치하려면 키체인에 Developer ID Application 인증서가 있는 상태에서 실행합니다.
 
 ```sh
 ./scripts/install-macos.sh
@@ -31,6 +35,17 @@ Sori를 실행한 상태에서 다시 열면 설정 창이 뜹니다. API 키는
 - `Esc`: 취소합니다. 그때까지 받아쓴 글은 메뉴의 "마지막 받아쓰기 복사"에 남습니다.
 
 글자를 커서 위치에 넣으려면 손쉬운 사용 권한이 필요합니다. 권한이 없으면 클립보드에 복사합니다.
+
+## 릴리스
+
+`apps/macos/Config.xcconfig`의 `MARKETING_VERSION`을 올려 커밋한 뒤 같은 버전의 태그를 푸시합니다.
+
+```sh
+git tag v0.2.0
+git push origin v0.2.0
+```
+
+GitHub Actions가 테스트, 서명, 공증을 거쳐 DMG와 Sparkle 업데이트 목록을 GitHub Releases에 올립니다. 필요한 비밀 값은 GitHub의 `release` 환경에 있고, 원본은 1Password `agents` 볼트의 `sori-developer-id-application`, `sori-notarization`, `sori-sparkle-signing-key`에 있습니다.
 
 ## 테스트
 
