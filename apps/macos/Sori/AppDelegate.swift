@@ -4,10 +4,12 @@ import SwiftUI
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     let controller = DictationController()
+    let updater = AppUpdater()
 
     private var settingsWindow: NSWindow?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        updater.start()
         if !TextInserter.isAllowed { showSettings() }
     }
 

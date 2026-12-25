@@ -6,7 +6,7 @@ struct SoriApp: App {
 
     var body: some Scene {
         MenuBarExtra {
-            MenuContent(controller: delegate.controller, showSettings: delegate.showSettings)
+            MenuContent(controller: delegate.controller, updater: delegate.updater, showSettings: delegate.showSettings)
         } label: {
             Image(nsImage: MenuBarIcon.image(for: delegate.controller.phase))
                 .accessibilityLabel("Sori")
@@ -16,6 +16,7 @@ struct SoriApp: App {
 
 private struct MenuContent: View {
     let controller: DictationController
+    let updater: AppUpdater
     let showSettings: () -> Void
 
     var body: some View {
@@ -30,6 +31,12 @@ private struct MenuContent: View {
         Divider()
         Button("설정…", action: showSettings)
         .keyboardShortcut(",")
+        if updater.isReadyToInstall {
+            Button("새 버전으로 재시작", action: updater.install)
+                .disabled(controller.phase.isActive)
+        } else {
+            Button("업데이트 확인…", action: updater.check)
+        }
         Button("Sori 종료") { NSApp.terminate(nil) }
             .keyboardShortcut("q")
     }
