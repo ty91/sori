@@ -1,0 +1,8 @@
+#include "Shared.xcconfig"
+
+PRODUCT_NAME = SoriKeyboard
+PRODUCT_BUNDLE_IDENTIFIER = dev.taeyoung.sori.keyboard
+INFOPLIST_FILE = Keyboard/Info.plist
+APPLICATION_EXTENSION_API_ONLY = YES
+SKIP_INSTALL = YES
+LD_RUNPATH_SEARCH_PATHS = $(inherited) @executable_path/Frameworks @executable_path/../../Frameworks

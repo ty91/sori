@@ -1,0 +1,120 @@
+<!doctype html>
+<html>
+<body>
+<script>
+const targetRate = 16000;
+const drainDelay = 150;
+const heartbeatLimit = 3000;
+const post = message => window.webkit.messageHandlers.microphone.postMessage(message);
+
+const encode = samples => {
+  const bytes = new Uint8Array(samples.buffer, samples.byteOffset, samples.byteLength);
+  let binary = '';
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary);
+};
+
+let current = null;
+let lastHeartbeat = 0;
+
+const release = capture => {
+  if (capture.isReleased) return false;
+  capture.isReleased = true;
+  if (current === capture) current = null;
+  clearInterval(capture.watchdog);
+  if (capture.processor) {
+    capture.processor.onaudioprocess = null;
+    capture.processor.disconnect();
+  }
+  capture.source?.disconnect();
+  capture.stream?.getTracks().forEach(track => track.stop());
+  if (capture.context) {
+    capture.context.onstatechange = null;
+    capture.context.close().catch(() => {});
+  }
+  if (navigator.audioSession) {
+    navigator.audioSession.onstatechange = null;
+    navigator.audioSession.type = 'auto';
+  }
+  return true;
+};
+
+const fail = (capture, reason) => {
+  if (release(capture)) post({ type: 'failed', id: capture.id, reason });
+};
+
+const makeProcessor = capture => {
+  const processor = capture.context.createScriptProcessor(1024, 1, 1);
+  const step = capture.context.sampleRate / targetRate;
+  let position = 0, sum = 0, count = 0;
+  processor.onaudioprocess = event => {
+    const input = event.inputBuffer.getChannelData(0);
+    const output = new Int16Array(Math.ceil(input.length / step) + 1);
+    let written = 0;
+    for (const sample of input) {
+      sum += sample;
+      count += 1;
+      position += 1;
+      if (position >= step) {
+        position -= step;
+        output[written++] = Math.max(-1, Math.min(1, sum / count)) * 32767;
+        sum = 0;
+        count = 0;
+      }
+    }
+    if (written > 0) post({ type: 'audio', id: capture.id, data: encode(output.subarray(0, written)) });
+  };
+  return processor;
+};
+
+const begin = async id => {
+  if (current) release(current);
+  const capture = { id, isReleased: false };
+  current = capture;
+  try {
+    if (navigator.audioSession) navigator.audioSession.type = 'play-and-record';
+    const stream = await navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+    });
+    if (capture.isReleased) return stream.getTracks().forEach(track => track.stop());
+    capture.stream = stream;
+    stream.getAudioTracks()[0].onended = () => fail(capture, 'track-ended');
+    capture.context = new AudioContext({ latencyHint: 'interactive' });
+    await capture.context.resume();
+    if (capture.isReleased) return;
+    capture.processor = makeProcessor(capture);
+    capture.source = capture.context.createMediaStreamSource(stream);
+    capture.source.connect(capture.processor);
+    capture.processor.connect(capture.context.destination);
+    capture.context.onstatechange = () => {
+      if (capture.context.state !== 'running') fail(capture, 'context-' + capture.context.state);
+    };
+    if (navigator.audioSession) {
+      navigator.audioSession.onstatechange = () => {
+        if (navigator.audioSession.state === 'interrupted') fail(capture, 'session-interrupted');
+      };
+    }
+    lastHeartbeat = performance.now();
+    capture.watchdog = setInterval(() => {
+      if (performance.now() - lastHeartbeat > heartbeatLimit) fail(capture, 'heartbeat-expired');
+    }, 500);
+  } catch (error) {
+    fail(capture, error.name + ': ' + error.message);
+  }
+};
+
+const end = id => {
+  const capture = current;
+  if (!capture || capture.id !== id) return;
+  setTimeout(() => {
+    if (release(capture)) post({ type: 'stopped', id });
+  }, capture.processor ? drainDelay : 0);
+};
+
+const heartbeat = () => { lastHeartbeat = performance.now(); };
+
+window.addEventListener('pagehide', () => { if (current) fail(current, 'page-hidden'); });
+post({ type: 'ready' });
+</script>
+</body>
+</html>

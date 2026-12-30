@@ -8,14 +8,18 @@ public struct APIKeyStore: Sendable {
 
     private let service: String
     private let account: String
+    private let accessGroup: String?
 
-    public init(service: String, account: String) {
+    public init(service: String, account: String, accessGroup: String? = nil) {
         self.service = service
         self.account = account
+        self.accessGroup = accessGroup
     }
 
     private var query: [CFString: Any] {
-        [kSecClass: kSecClassGenericPassword, kSecAttrService: service, kSecAttrAccount: account]
+        var query: [CFString: Any] = [kSecClass: kSecClassGenericPassword, kSecAttrService: service, kSecAttrAccount: account]
+        if let accessGroup { query[kSecAttrAccessGroup] = accessGroup }
+        return query
     }
 
     public func load() throws -> String? {
