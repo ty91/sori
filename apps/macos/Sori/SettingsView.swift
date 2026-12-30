@@ -8,12 +8,11 @@ struct SettingsView: View {
 
     @State private var pluck = RingPluck()
     @State private var hasArrived = false
-    @State private var apiKey = ""
-    @State private var savedKey = ""
     @State private var terms: [String] = []
     @State private var microphoneID: String?
     @State private var microphones: [Microphone] = []
     @State private var shortcutSubmits = false
+    @State private var polishesText = false
     @State private var opensAtLogin = false
     @State private var canPaste = TextInserter.isAllowed
     @State private var errorMessage: String?
@@ -32,7 +31,8 @@ struct SettingsView: View {
             }
             devices.modifier(Arrival(hasArrived: hasArrived, order: 1))
             vocabulary.modifier(Arrival(hasArrived: hasArrived, order: 2))
-            account.modifier(Arrival(hasArrived: hasArrived, order: 3))
+            polishing.modifier(Arrival(hasArrived: hasArrived, order: 3))
+            account.modifier(Arrival(hasArrived: hasArrived, order: 4))
         }
         .font(.system(size: 14, weight: .medium))
         .foregroundStyle(Color.soriInk(colorScheme))
@@ -45,6 +45,7 @@ struct SettingsView: View {
         .onChange(of: terms) { controller.preferences.terms = terms }
         .onChange(of: microphoneID) { controller.preferences.microphoneID = microphoneID }
         .onChange(of: shortcutSubmits) { controller.preferences.shortcutSubmits = shortcutSubmits }
+        .onChange(of: polishesText) { controller.preferences.polishesText = polishesText }
         .onChange(of: opensAtLogin) { updateLoginItem() }
         .task { await watchPermission() }
         .alert(errorMessage ?? "", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {}
@@ -111,61 +112,43 @@ struct SettingsView: View {
         }
     }
 
+    private var polishing: some View {
+        SettingsCard {
+            HStack {
+                SettingsLabel("Claude Haiku로 다듬기", symbol: "wand.and.sparkles")
+                Spacer()
+                Toggle("Claude Haiku로 다듬기", isOn: $polishesText)
+                    .labelsHidden()
+                    .toggleStyle(.switch)
+            }
+            .frame(height: 30)
+            if polishesText {
+                APIKeyRow(title: "Claude API 키", store: controller.claudeKeyStore, onSave: { pluck.burst() }, onFailure: showKeyError)
+            }
+        }
+    }
+
     private var account: some View {
         SettingsCard {
-            HStack(spacing: 10) {
-                SettingsLabel("Soniox API 키", symbol: "key.fill")
-                SecureField("Soniox API 키", text: $apiKey, prompt: Text(verbatim: ""))
-                    .textFieldStyle(.plain)
-                    .onSubmit(saveKey)
-                    .padding(.horizontal, 12)
-                    .frame(height: 30)
-                    .background(Color.soriTeal.opacity(0.10), in: .capsule)
-                if apiKey != savedKey {
-                    Button("저장", action: saveKey)
-                        .buttonStyle(.borderedProminent)
-                        .buttonBorderShape(.capsule)
-                } else if !savedKey.isEmpty {
-                    Image(systemName: "checkmark.circle.fill")
-                        .font(.system(size: 18))
-                        .foregroundStyle(Color.soriTeal)
-                        .transition(.scale.combined(with: .opacity))
-                        .accessibilityLabel("저장됨")
-                }
-            }
-            .frame(height: 32)
-            .animation(.spring(response: 0.34, dampingFraction: 0.6), value: apiKey == savedKey)
+            APIKeyRow(title: "Soniox API 키", store: controller.keyStore, onSave: { pluck.burst() }, onFailure: showKeyError)
         }
     }
 
     private func load() {
-        savedKey = (try? controller.keyStore.load()) ?? ""
-        apiKey = savedKey
         terms = controller.preferences.terms
         microphones = Microphone.available
         microphoneID = controller.preferences.microphoneID.flatMap { id in
             microphones.contains { $0.id == id } ? id : nil
         }
         shortcutSubmits = controller.preferences.shortcutSubmits
+        polishesText = controller.preferences.polishesText
         opensAtLogin = SMAppService.mainApp.status == .enabled
         hasArrived = true
         pluck.burst()
     }
 
-    private func saveKey() {
-        let key = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
-        do {
-            if key.isEmpty {
-                try controller.keyStore.delete()
-            } else {
-                try controller.keyStore.save(key)
-            }
-            apiKey = key
-            savedKey = key
-            pluck.burst()
-        } catch {
-            errorMessage = "API 키를 저장하지 못했습니다"
-        }
+    private func showKeyError() {
+        errorMessage = "API 키를 저장하지 못했습니다"
     }
 
     private func updateLoginItem() {
@@ -187,6 +170,63 @@ struct SettingsView: View {
         while !Task.isCancelled {
             canPaste = TextInserter.isAllowed
             try? await Task.sleep(for: .seconds(1))
+        }
+    }
+}
+
+private struct APIKeyRow: View {
+    let title: LocalizedStringKey
+    let store: APIKeyStore
+    let onSave: () -> Void
+    let onFailure: () -> Void
+
+    @State private var key = ""
+    @State private var savedKey = ""
+
+    var body: some View {
+        HStack(spacing: 10) {
+            SettingsLabel(title, symbol: "key.fill")
+            SecureField(title, text: $key, prompt: Text(verbatim: ""))
+                .textFieldStyle(.plain)
+                .onSubmit(save)
+                .padding(.horizontal, 12)
+                .frame(height: 30)
+                .background(Color.soriTeal.opacity(0.10), in: .capsule)
+            if key != savedKey {
+                Button("저장", action: save)
+                    .buttonStyle(.borderedProminent)
+                    .buttonBorderShape(.capsule)
+            } else if !savedKey.isEmpty {
+                Image(systemName: "checkmark.circle.fill")
+                    .font(.system(size: 18))
+                    .foregroundStyle(Color.soriTeal)
+                    .transition(.scale.combined(with: .opacity))
+                    .accessibilityLabel("저장됨")
+            }
+        }
+        .frame(height: 32)
+        .animation(.spring(response: 0.34, dampingFraction: 0.6), value: key == savedKey)
+        .onAppear(perform: load)
+    }
+
+    private func load() {
+        savedKey = (try? store.load()) ?? ""
+        key = savedKey
+    }
+
+    private func save() {
+        let value = key.trimmingCharacters(in: .whitespacesAndNewlines)
+        do {
+            if value.isEmpty {
+                try store.delete()
+            } else {
+                try store.save(value)
+            }
+            key = value
+            savedKey = value
+            onSave()
+        } catch {
+            onFailure()
         }
     }
 }

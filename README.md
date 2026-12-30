@@ -4,7 +4,7 @@ Soniox 실시간 음성 인식으로 어느 앱에서나 받아쓰는 도구입�
 
 ## 구조
 
-- `packages/SoriCore`: Soniox 연결, 재연결, 글자 조립, 설정, API 키 저장. macOS와 iOS가 함께 씁니다.
+- `packages/SoriCore`: Soniox 연결, 재연결, 글자 조립, 글 다듬기, 설정, API 키 저장. macOS와 iOS가 함께 씁니다.
 - `packages/SoriUI`: 목소리에 반응하는 고리 파형, 글자 등장 효과, 유리 배경. macOS와 iOS가 함께 씁니다.
 - `apps/macos`: 메뉴 막대 앱. 단축키, 마이크 녹음, 실시간 창, 붙여넣기를 맡습니다.
 
@@ -24,7 +24,7 @@ Soniox 실시간 음성 인식으로 어느 앱에서나 받아쓰는 도구입�
 ./scripts/install-macos.sh
 ```
 
-Sori를 실행한 상태에서 다시 열면 설정 창이 뜹니다. API 키는 설정 창에서 입력합니다. `SORI_API_KEY` 환경 변수를 주고 앱을 실행해도 키체인에 저장됩니다.
+Sori를 실행한 상태에서 다시 열면 설정 창이 뜹니다. API 키는 설정 창에서 입력합니다. `SORI_API_KEY`(Soniox)와 `SORI_CLAUDE_API_KEY`(Claude) 환경 변수를 주고 앱을 실행해도 키체인에 저장됩니다.
 
 ## 사용
 
@@ -35,6 +35,12 @@ Sori를 실행한 상태에서 다시 열면 설정 창이 뜹니다. API 키는
 - `Esc`: 취소합니다. 그때까지 받아쓴 글은 메뉴의 "마지막 받아쓰기 복사"에 남습니다.
 
 글자를 커서 위치에 넣으려면 손쉬운 사용 권한이 필요합니다. 권한이 없으면 클립보드에 복사합니다.
+
+### 다듬기
+
+설정에서 "Claude Haiku로 다듬기"를 켜고 Claude API 키를 넣으면, 글을 넣기 전에 군말과 되풀이한 말, 말하다 고친 부분을 지웁니다. 말투와 단어는 그대로 둡니다. 받아쓴 글과 용어 목록이 Anthropic API로 전송됩니다.
+
+시간 안에 다듬지 못하거나 오류가 나면 원문을 넣습니다. 메뉴의 "마지막 받아쓰기 복사"는 항상 원문을 복사합니다.
 
 ## 릴리스
 
@@ -54,4 +60,4 @@ swift test --package-path packages/SoriCore
 swift test --package-path packages/SoriUI
 ```
 
-`SONIOX_API_KEY`와 16kHz 모노 16비트 PCM 파일 경로인 `SORI_LIVE_PCM`을 지정하면 실제 Soniox 서버를 쓰는 테스트도 실행합니다.
+`SONIOX_API_KEY`와 16kHz 모노 16비트 PCM 파일 경로인 `SORI_LIVE_PCM`을 지정하면 실제 Soniox 서버를 쓰는 테스트도 실행합니다. `CLAUDE_API_KEY`를 지정하면 예문을 실제로 다듬고 걸린 시간과 결과를 출력합니다.

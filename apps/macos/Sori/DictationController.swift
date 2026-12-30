@@ -17,7 +17,8 @@ final class DictationController {
     @ObservationIgnored private(set) var voice = Voice.silence
     @ObservationIgnored let preferences = Preferences()
     @ObservationIgnored private(set) lazy var trigger = DictationTrigger(preferences: preferences)
-    @ObservationIgnored let keyStore = APIKeyStore(service: "dev.taeyoung.sori")
+    @ObservationIgnored let keyStore = APIKeyStore(service: "dev.taeyoung.sori", account: "soniox-api-key")
+    @ObservationIgnored let claudeKeyStore = APIKeyStore(service: "dev.taeyoung.sori", account: "claude-api-key")
 
     @ObservationIgnored private var capture: MicrophoneCapture?
     @ObservationIgnored private var session: DictationSession?
@@ -36,6 +37,9 @@ final class DictationController {
     init() {
         if let key = ProcessInfo.processInfo.environment["SORI_API_KEY"], !key.isEmpty {
             try? keyStore.save(key)
+        }
+        if let key = ProcessInfo.processInfo.environment["SORI_CLAUDE_API_KEY"], !key.isEmpty {
+            try? claudeKeyStore.save(key)
         }
         trigger.onPress = { [weak self] in self?.shortcutPressed() }
         trigger.onRelease = { [weak self] in self?.shortcutReleased() }
@@ -190,11 +194,31 @@ final class DictationController {
             return
         }
         remember(result)
+        let current = generation
+        let (polished, polishError) = await polish(result)
+        guard current == generation else { return }
         phase = .idle
         isSubmitting = submits
-        let isPasted = await TextInserter.paste(result, submits: submits)
+        let isPasted = await TextInserter.paste(polished, submits: submits)
         isSubmitting = false
-        if !isPasted { phase = .failed(.pasteDenied) }
+        guard current == generation else { return }
+        if !isPasted {
+            phase = .failed(.pasteDenied)
+        } else if let polishError {
+            phase = .failed(.polish(polishError))
+        }
+    }
+
+    private func polish(_ text: String) async -> (String, PolishError?) {
+        guard preferences.polishesText else { return (text, nil) }
+        do {
+            guard let key = try claudeKeyStore.load(), !key.isEmpty else { return (text, .missingKey) }
+            return (try await TextPolisher(apiKey: key, terms: preferences.terms).polish(text), nil)
+        } catch let error as PolishError {
+            return (text, error)
+        } catch {
+            return (text, .unavailable)
+        }
     }
 
     private func remember(_ text: String) {

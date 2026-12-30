@@ -7,10 +7,11 @@ public struct APIKeyStore: Sendable {
     }
 
     private let service: String
-    private let account = "soniox-api-key"
+    private let account: String
 
-    public init(service: String) {
+    public init(service: String, account: String) {
         self.service = service
+        self.account = account
     }
 
     private var query: [CFString: Any] {

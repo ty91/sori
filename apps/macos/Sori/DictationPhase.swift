@@ -31,6 +31,7 @@ enum DictationFailure: Equatable {
     case microphoneUnavailable
     case pasteDenied
     case service(DictationError)
+    case polish(PolishError)
 
     var message: String {
         switch self {
@@ -44,6 +45,10 @@ enum DictationFailure: Equatable {
         case .service(.rejected(let reason)): reason
         case .service(.serviceUnavailable): "Soniox가 응답하지 않습니다"
         case .service(.connectionLost): "연결이 끊겼습니다"
+        case .polish(.missingKey): "Claude API 키가 없어 원문을 넣었습니다"
+        case .polish(.invalidKey): "Claude API 키가 올바르지 않아 원문을 넣었습니다"
+        case .polish(.balanceExhausted): "Claude 잔액이 부족해 원문을 넣었습니다"
+        case .polish(.unavailable), .polish(.unusable): "다듬지 못해 원문을 넣었습니다"
         }
     }
 }

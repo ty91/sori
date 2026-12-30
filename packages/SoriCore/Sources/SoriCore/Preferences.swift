@@ -22,6 +22,11 @@ public struct Preferences: @unchecked Sendable {
         nonmutating set { defaults.set(newValue, forKey: "shortcutSubmits") }
     }
 
+    public var polishesText: Bool {
+        get { defaults.bool(forKey: "polishesText") }
+        nonmutating set { defaults.set(newValue, forKey: "polishesText") }
+    }
+
     public var keyTap: KeyTap? {
         get { defaults.data(forKey: "keyTap").flatMap { try? JSONDecoder().decode(KeyTap.self, from: $0) } }
         nonmutating set { defaults.set(newValue.flatMap { try? JSONEncoder().encode($0) } ?? Data(), forKey: "keyTap") }
